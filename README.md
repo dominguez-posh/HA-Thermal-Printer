@@ -12,6 +12,74 @@ Drucker einschalten, der Einkaufszettel kommt heraus, und die gedruckten Artikel
 - Meldung aufs Handy mit dem Knopf „Nochmal drucken“
 - Weitere Listen (To-dos) lassen sich unten auf den Zettel drucken
 
+## Schnellstart: von Claude Code einrichten lassen
+
+Statt alles von Hand einzurichten, kannst du das [Claude Code](https://claude.com/claude-code) überlassen. Du brauchst dafür zwei Dinge:
+
+- **Die URL deines Home Assistant**, zum Beispiel `http://homeassistant.local:8123`. Der PC muss sie erreichen können.
+- **Einen API-Key.** In Home Assistant heißt er „Langlebiger Zugriffstoken“. Melde dich als Administrator an, klick unten links auf deinen Namen, dann auf „Sicherheit“ und ganz unten auf „Token erstellen“.
+
+> **Wichtig:** Mit dem Token kann man dein ganzes Home Assistant steuern. Schreib ihn nicht in den Chat und nicht in eine Datei, die du veröffentlichst. Lösch ihn an derselben Stelle wieder, wenn alles läuft. Ein Backup von Home Assistant vorher schadet nicht.
+
+**1.** Öffne ein Terminal, trag URL und Token ein und starte Claude Code.
+
+Windows (PowerShell):
+
+```powershell
+$env:HA_URL = "http://homeassistant.local:8123"
+$env:HA_TOKEN = "DEIN_TOKEN"
+claude
+```
+
+macOS und Linux:
+
+```bash
+export HA_URL="http://homeassistant.local:8123"
+export HA_TOKEN="DEIN_TOKEN"
+claude
+```
+
+**2.** Schalte den Drucker ein, schließ die Handy-App „Fichero“ und gib Claude Code diesen Prompt:
+
+```text
+Richte in meinem Home Assistant den Druck der Einkaufsliste auf meinem
+Bluetooth-Drucker Crafts&Co 4777 ein. Halte dich an diese Anleitung und lies
+sie zuerst ganz: https://github.com/dominguez-posh/HA-Thermal-Printer
+
+Zugang: Die URL steht in der Umgebungsvariable HA_URL, der Token in HA_TOKEN.
+Nutze die REST- und die WebSocket-API. Gib den Token nie aus, speichere ihn in
+keiner Datei und schick ihn nur an mein Home Assistant.
+
+Das Ziel: Ich schalte den Drucker ein, der Zettel wird automatisch gedruckt,
+und nur die gedruckten Artikel werden abgehakt. Danach kommt eine Meldung mit
+dem Knopf „Nochmal drucken“ auf mein Handy.
+
+So gehst du vor:
+1. Sieh dir zuerst alles nur an: Version von Home Assistant, Bluetooth-Empfang
+   des Druckers, vorhandene To-do-Listen, Handys mit der App, Bermuda und ob
+   „ESC/POS Thermal Printer“ schon installiert ist.
+2. Frag mich, welche Listen gedruckt und abgehakt werden sollen, welches Handy
+   die Meldung bekommt und ob ich Knöpfe im Dashboard möchte. Zeig mir dann
+   kurz, was du anlegst und änderst, und warte auf mein Ja.
+3. Installiere die angepasste Integration
+   https://github.com/dominguez-posh/ha-escpos-thermal-printer, nicht das
+   Original. Frag mich, bevor du etwas entfernst oder Home Assistant neu
+   startest.
+4. Richte den Drucker, die Liste „Letzter Einkaufszettel“, das Skript aus dem
+   Blueprint und die beiden Automationen ein. Ändere sonst nichts.
+5. Teste mit einer eigenen Testliste und nicht mit meiner echten
+   Einkaufsliste. Frag mich, ob der Zettel richtig herausgekommen ist, und
+   räum die Testliste danach wieder auf.
+6. Lass mich den Drucker aus- und wieder einschalten und prüfe, ob er dann von
+   selbst druckt.
+
+Geht etwas nicht über die API, sag mir genau, wo ich klicken muss. Erklär alles
+in einfachen Worten. Sag mir am Ende, was du eingerichtet hast und was nicht
+getestet ist, und erinnere mich daran, den Token zu löschen.
+```
+
+Lieber selbst machen? Dann geht es hier Schritt für Schritt weiter.
+
 ## Was du brauchst
 
 - **Drucker:** Crafts&Co 4777 „Mini Pocket Printer“, zum Beispiel [bei Action](https://www.action.com/de-de/p/3210817/crafts-co-kabelloser-mini-drucker/). In der Bluetooth-Liste heißt er `CRAFTS&CO|4777_BLE`, die Handy-App dazu ist „Fichero“. Andere Bluetooth-LE-Drucker der Integration können auch gehen, getestet ist nur dieser.
