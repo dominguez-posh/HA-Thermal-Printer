@@ -14,7 +14,7 @@ Drucker einschalten, der Einkaufszettel kommt heraus, und die gedruckten Artikel
 
 ## Was du brauchst
 
-- **Drucker:** Crafts&Co 4777 „Mini Pocket Printer“. In der Bluetooth-Liste heißt er `CRAFTS&CO|4777_BLE`, die Handy-App dazu ist „Fichero“. Andere Bluetooth-LE-Drucker der Integration können auch gehen, getestet ist nur dieser.
+- **Drucker:** Crafts&Co 4777 „Mini Pocket Printer“, zum Beispiel [bei Action](https://www.action.com/de-de/p/3210817/crafts-co-kabelloser-mini-drucker/). In der Bluetooth-Liste heißt er `CRAFTS&CO|4777_BLE`, die Handy-App dazu ist „Fichero“. Andere Bluetooth-LE-Drucker der Integration können auch gehen, getestet ist nur dieser.
 - **Home Assistant** ab 2026.9 mit Bluetooth in Reichweite des Druckers
 - **Eine Einkaufsliste** als To-do-Liste in Home Assistant, zum Beispiel die eingebaute Einkaufsliste oder Cookidoo
 - Für den Druck beim Einschalten: die Integration [Bermuda BLE Trilateration](https://github.com/agittins/bermuda)
