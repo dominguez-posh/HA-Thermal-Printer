@@ -1,0 +1,345 @@
+blueprint:
+  name: Einkaufsliste auf Bluetooth-Drucker
+  description: >
+    Druckt alle offenen Einträge einer oder mehrerer Einkaufslisten auf einen
+    Zettel und hakt danach genau die gedruckten Einträge ab. Auf Wunsch kommen
+    To-dos aus weiteren Listen darunter, die werden nur gedruckt. Klappt der
+    Druck nicht, bleibt die Liste unverändert und es erscheint eine Meldung.
+    Mit "reprint: true" kommt der letzte Zettel noch einmal, ohne etwas abzuhaken.
+    Für Bluetooth-LE-Drucker mit Endlospapier (z. B. Crafts&Co 4777) in der
+    Integration "ESC/POS Thermal Printer". Der Crafts&Co 4777 braucht die
+    Version von github.com/dominguez-posh/ha-escpos-thermal-printer.
+  domain: script
+  homeassistant:
+    min_version: "2026.9.0"
+  input:
+    printer:
+      name: Drucker
+      selector:
+        device:
+          integration: escpos_printer
+    last_print:
+      name: Sensor "Letzter Druck" des Druckers
+      description: Daran erkennt das Skript, ob der Druck bestätigt wurde.
+      selector:
+        entity:
+          domain: sensor
+          integration: escpos_printer
+    shopping_lists:
+      name: Einkaufslisten
+      description: Werden gedruckt und danach abgehakt.
+      selector:
+        entity:
+          domain: todo
+          multiple: true
+    extra_lists:
+      name: To-do-Listen
+      description: >
+        Kommen unter die Einkaufsliste und bleiben offen. Ohne Einkäufe werden
+        sie nicht gedruckt.
+      default: []
+      selector:
+        entity:
+          domain: todo
+          multiple: true
+    extra_switch:
+      name: Schalter für die To-dos
+      description: Nur wenn er an ist, kommen die To-dos mit. Leer = immer.
+      default: []
+      selector:
+        entity:
+          domain: input_boolean
+    extra_title:
+      name: Überschrift der To-dos
+      default: To-dos
+      selector:
+        text: {}
+    archive:
+      name: Liste für den letzten Zettel
+      description: >
+        Eigene lokale To-do-Liste, nur für das Nachdrucken. Ihr Inhalt wird bei
+        jedem Druck ersetzt.
+      selector:
+        entity:
+          domain: todo
+          integration: local_todo
+    phone:
+      name: Meldung ans Handy
+      description: >
+        Aktion der Home-Assistant-App, z. B. notify.mobile_app_iphone. Leer =
+        keine Meldung. Die Knöpfe darin lösen die Ereignisse
+        EINKAUFSZETTEL_DRUCKEN und EINKAUFSZETTEL_NOCHMAL aus.
+      default: ""
+      selector:
+        text: {}
+    title:
+      name: Überschrift
+      default: Einkaufsliste
+      selector:
+        text: {}
+    font_size:
+      name: Schriftgröße
+      default: 30
+      selector:
+        number:
+          min: 24
+          max: 60
+    line_spacing:
+      name: Zeilenabstand
+      default: 1.5
+      selector:
+        number:
+          min: 1.3
+          max: 3.0
+          step: 0.1
+fields:
+  reprint:
+    name: Letzten Zettel nochmal drucken
+    default: false
+    selector:
+      boolean: {}
+mode: single
+max_exceeded: silent
+sequence:
+  - variables:
+      list_title: !input title
+      last_print: !input last_print
+      shopping_lists: !input shopping_lists
+      extra_lists: !input extra_lists
+      extra_switch: !input extra_switch
+      extra_title: !input extra_title
+      archive: !input archive
+      phone: !input phone
+      font_size: !input font_size
+      # Zeichenbreiten von DejaVu Sans in Hundertsteln der Schriftgröße, leicht
+      # aufgerundet. Damit bricht das Skript lange Einträge selbst um und rückt
+      # die Folgezeilen unter den Text ein.
+      char_widths:
+        28: "ijlí"
+        30: "IJ"
+        32: " ,.’"
+        34: "/:;\\|"
+        36: "f"
+        38: "-"
+        40: "()[]t"
+        42: "!r"
+        46: "\""
+        50: "*_`°–"
+        52: "„“"
+        54: "?sz"
+        56: "Lcç"
+        58: "Fk"
+        60: "vxy"
+        62: "PTYaeoäöéèêáàâóô"
+        64: "$0123456789ESbdghnpqu{}üßñúÉ€"
+        66: "K"
+        70: "ABCRVXZÄ"
+        74: "UÜ"
+        76: "HN"
+        78: "&DG"
+        80: "OQÖ"
+        82: "w"
+        84: "#+<=>^~×"
+        88: "M"
+      do_reprint: "{{ reprint | default(false) | bool }}"
+      with_extras: >-
+        {{ extra_lists | count > 0
+           and (extra_switch | count == 0 or is_state(extra_switch, 'on')) }}
+  # Listen aus der Cloud (z. B. Cookidoo) sonst bis zu 90 s alt.
+  - action: homeassistant.update_entity
+    continue_on_error: true
+    data:
+      entity_id: "{{ shopping_lists + (extra_lists if with_extras else []) }}"
+  - action: todo.get_items
+    target:
+      entity_id: "{{ shopping_lists + (extra_lists if with_extras else []) }}"
+    data:
+      status: needs_action
+    response_variable: todo_response
+  - action: todo.get_items
+    target:
+      entity_id: !input archive
+    data:
+      status: [needs_action, completed]
+    response_variable: archive_response
+  - variables:
+      archived: "{{ archive_response[archive]['items'] }}"
+      open_items: >-
+        {% set ns = namespace(out=[]) %}
+        {% for list in shopping_lists if not do_reprint %}
+        {% for i in todo_response.get(list, {}).get('items', []) if i.summary | default('') | trim %}
+        {% set ns.out = ns.out + [dict(i, list=list)] %}
+        {% endfor %}
+        {% endfor %}
+        {{ ns.out }}
+      extra_items: >-
+        {% set ns = namespace(out=[]) %}
+        {% for list in extra_lists if with_extras %}
+        {% for i in todo_response.get(list, {}).get('items', []) if i.summary | default('') | trim %}
+        {% set ns.out = ns.out + [i] %}
+        {% endfor %}
+        {% endfor %}
+        {{ ns.out }}
+      slip: >-
+        {% if do_reprint %}
+        {{ (archived | first | default({})).description | default('') }}
+        {% else %}
+        {% set w = namespace(chars={}) %}
+        {% for width, chars in char_widths.items() %}
+        {% for c in chars %}
+        {% set w.chars = dict(w.chars, **{c: width | int}) %}
+        {% endfor %}
+        {% endfor %}
+        {# Breite 384 Punkte, etwas Reserve; 142 = Kästchen samt Leerzeichen #}
+        {% set room = 380 * 100 / (font_size | float) - 142 %}
+        {% macro entry(text) %}
+        {%- set l = namespace(out='[ ] ', used=0) %}
+        {%- set indent = '\n    \u200a' %}
+        {%- for word in text.split() %}
+        {%- set n = namespace(width=0) %}
+        {%- for c in word %}{% set n.width = n.width + w.chars.get(c, 100) %}{% endfor %}
+        {%- if l.used > 0 and l.used + 32 + n.width <= room %}
+        {%- set l.out = l.out ~ ' ' ~ word %}
+        {%- set l.used = l.used + 32 + n.width %}
+        {%- else %}
+        {%- if l.used > 0 %}{% set l.out = l.out ~ indent %}{% set l.used = 0 %}{% endif %}
+        {%- if n.width <= room %}
+        {%- set l.out = l.out ~ word %}
+        {%- set l.used = n.width %}
+        {%- else %}
+        {%- for c in word %}
+        {%- set cw = w.chars.get(c, 100) %}
+        {%- if l.used + cw > room %}{% set l.out = l.out ~ indent %}{% set l.used = 0 %}{% endif %}
+        {%- set l.out = l.out ~ c %}
+        {%- set l.used = l.used + cw %}
+        {%- endfor %}
+        {%- endif %}
+        {%- endif %}
+        {%- endfor %}
+        {{- l.out }}
+        {%- endmacro %}
+        {% set ns = namespace(t=list_title ~ '\n' ~ now().strftime('%d.%m.%Y')) %}
+        {% for i in open_items %}
+        {% set amount = i.description | default('', true) | replace('\n', ' ') | trim %}
+        {% set ns.t = ns.t ~ '\n' ~ entry(i.summary ~ (' (' ~ amount ~ ')' if amount else '')) %}
+        {% endfor %}
+        {% if extra_items %}
+        {% set ns.t = ns.t ~ '\n\n' ~ extra_title %}
+        {% for i in extra_items %}
+        {% set ns.t = ns.t ~ '\n' ~ entry(i.summary) %}
+        {% endfor %}
+        {% endif %}
+        {{ ns.t ~ '\n- - - - -' }}
+        {% endif %}
+  - if:
+      - condition: template
+        value_template: "{{ (slip | trim == '') if do_reprint else open_items | count == 0 }}"
+    then:
+      - stop: Es gibt nichts zu drucken.
+  - variables:
+      started: "{{ now().timestamp() | int }}"
+  # Kommt keine Verbindung zustande, bricht der Druck nach etwa 12 s ab und wird
+  # wiederholt. Bleibt nur die Bestätigung aus (60 s), könnte der Zettel schon
+  # gedruckt sein: dann nicht wiederholen.
+  - repeat:
+      sequence:
+        - action: escpos_printer.print_text_image
+          continue_on_error: true
+          target:
+            device_id: !input printer
+          data:
+            text: "{{ slip }}"
+            font: dejavu_sans
+            font_size: !input font_size
+            line_spacing: !input line_spacing
+            image_dither: threshold
+            feed: 14 # je 3 mm, Platz zum Abreißen
+        - delay: 2
+      until:
+        - condition: template
+          value_template: >-
+            {{ as_timestamp(states(last_print), 0) >= started
+               or now().timestamp() - started > 14 * repeat.index + 10
+               or repeat.index >= 3 }}
+  - if:
+      - condition: template
+        value_template: "{{ as_timestamp(states(last_print), 0) < started }}"
+    then:
+      - variables:
+          problem: >-
+            Der Zettel wurde nicht vollständig gedruckt oder nicht bestätigt.
+            {{ '' if do_reprint else 'Es wurde nichts abgehakt.' }}
+            Bitte Papier, Deckel und Akku prüfen und dann nochmal drucken.
+      - action: persistent_notification.create
+        data:
+          notification_id: einkaufsliste_druck
+          title: Einkaufszettel nicht gedruckt
+          message: "{{ problem }}"
+      - if:
+          - condition: template
+            value_template: "{{ phone != '' }}"
+        then:
+          - action: "{{ phone }}"
+            continue_on_error: true
+            data:
+              title: Einkaufszettel nicht gedruckt
+              message: "{{ problem }}"
+              data:
+                tag: einkaufszettel
+                actions:
+                  - action: "{{ 'EINKAUFSZETTEL_NOCHMAL' if do_reprint else 'EINKAUFSZETTEL_DRUCKEN' }}"
+                    title: Nochmal drucken
+      - stop: Der Druck wurde nicht bestätigt.
+        error: true
+  - action: persistent_notification.dismiss
+    data:
+      notification_id: einkaufsliste_druck
+  - if:
+      - condition: template
+        value_template: "{{ not do_reprint }}"
+    then:
+      - if:
+          - condition: template
+            value_template: "{{ archived | count > 0 }}"
+        then:
+          - action: todo.remove_item
+            continue_on_error: true
+            target:
+              entity_id: !input archive
+            data:
+              item: "{{ archived | map(attribute='uid') | list }}"
+      - action: todo.add_item
+        continue_on_error: true
+        target:
+          entity_id: !input archive
+        data:
+          item: "Zettel vom {{ now().strftime('%d.%m.%Y %H:%M') }}"
+          description: "{{ slip }}"
+  - repeat:
+      for_each: "{{ open_items }}"
+      sequence:
+        - action: todo.update_item
+          target:
+            entity_id: "{{ repeat.item.list }}"
+          data:
+            item: "{{ repeat.item.uid | default(repeat.item.summary, true) }}"
+            status: completed
+          # Ein inzwischen gelöschter Eintrag soll die übrigen nicht aufhalten.
+          continue_on_error: true
+  - if:
+      - condition: template
+        value_template: "{{ phone != '' }}"
+    then:
+      - action: "{{ phone }}"
+        continue_on_error: true
+        data:
+          title: Einkaufszettel gedruckt
+          message: >-
+            {{ 'Der letzte Zettel kam noch einmal.' if do_reprint
+               else open_items | count ~ ' Artikel gedruckt und abgehakt.' }}
+            Unvollständig oder verloren? Halte die Meldung gedrückt.
+          data:
+            tag: einkaufszettel
+            actions:
+              - action: EINKAUFSZETTEL_NOCHMAL
+                title: Nochmal drucken
